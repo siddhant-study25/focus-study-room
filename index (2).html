@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Focus Study Room</title>
+<meta name="claude:search" content="A study room for exam aspirants with a focus timer shown as a shrinking pencil. Set a goal, keep a task list, play soft noise track today's study minutes and see who else is in the live room. Also a Pomodoro timer.">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9efee;--card:#fff;--ink:#16302e;--mute:#557270;--pen:#f2b827;--line:#c4d4d2;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f2221;--card:#173130;--ink:#e8f1ee;--mute:#94b0ad;--line:#2c4b49}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f2221;--card:#173130;--ink:#e8f1ee;--mute:#94b0ad;--line:#2c4b49}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Literata,Georgia,serif}
+main{max-width:620px;margin:auto;padding:28px 18px 60px}
+h1{font-size:2rem;line-height:1.2;margin:0}h2{font-size:1.15rem;margin:36px 0 8px}
+p{color:var(--mute);margin:6px 0}
+input,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 14px}
+input{width:100%}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--pen);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+[aria-pressed=true],#go{background:var(--pen);border-color:var(--pen);color:#16302e;font-weight:700}
+#time{font-size:clamp(4.5rem,24vw,8rem);font-variant-numeric:tabular-nums;text-align:center;line-height:1.2;margin-top:20px}
+.pencil{display:flex;height:26px}
+.pencil i{display:block}
+.rubber{width:22px;background:#d9807a;border-radius:6px 0 0 6px}
+#wood{width:calc(100% - 60px);background:repeating-linear-gradient(var(--pen) 0 8px,#d99f12 8px 9px)}
+.tip{width:38px;background:linear-gradient(90deg,#e3c39a 65%,#222 65%);clip-path:polygon(0 0,100% 50%,0 100%)}
+ul{list-style:none;padding:0}li{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+li input{width:auto}li span{flex:1;overflow-wrap:anywhere}li input:checked+span{text-decoration:line-through;color:var(--mute)}
+body.deep .extra{display:none}
+</style>
+</head>
+<body>
+<main>
+<div class="extra"><h1>Sit down. Study one thing.</h1><p>A quiet room for aspirants, wherever you are.</p></div>
+<div id="time" role="timer">25:00</div>
+<div class="pencil" aria-hidden="true"><i class="rubber"></i><i id="wood"></i><i class="tip"></i></div>
+<p id="msg" aria-live="polite">Write your goal, then start.</p>
+<input id="goal" placeholder="What will you study now?" aria-label="Current goal">
+<div class="row" id="modes">
+<button data-m="25" aria-pressed="true">25 min</button><button data-m="50" aria-pressed="false">50 min</button><button data-m="5" data-break aria-pressed="false">5 min break</button>
+</div>
+<div class="row"><button id="go">Start</button><button id="reset">Reset</button><button id="noise" aria-pressed="false">Soft noise</button><button id="deep" aria-pressed="false">Deep focus</button></div>
+<div class="extra">
+<h2>Live room</h2>
+<p id="count">Sign in to see who is studying.</p>
+<p>Room rules: study only. While your timer runs, leaving this tab or locking the screen for over 10 seconds is a strike. 3 strikes in a day blocks you from the room for 24 hours. Use a nickname. Never share phone numbers, passwords or money. This site never asks for payment. Under 18? Ask a parent first.</p>
+<div class="row"><button id="login">Sign in with Google</button></div>
+<input id="name" placeholder="Nickname (not your full name)" aria-label="Nickname" maxlength="30">
+<div class="row"><button id="join" aria-pressed="false" disabled>Join room</button></div>
+<ul id="peers"></ul><p id="uid"></p>
+<div id="admin" hidden><h2>Admin: reports</h2><ul id="reports"></ul><h2>Blocked users</h2><ul id="bans"></ul></div>
+<h2>Free study tools</h2>
+<input id="calc" placeholder="Calculator: (45+30)*2" aria-label="Calculator"><p id="calcout"></p>
+<div class="row"><input id="got" type="number" placeholder="Marks scored" aria-label="Marks scored"><input id="max" type="number" placeholder="Total marks" aria-label="Total marks"></div><p id="pct"></p>
+<input id="exam" type="date" aria-label="Exam date"><p id="days">Pick your exam date.</p>
+<textarea id="notes" rows="6" placeholder="Quick notes, saved on this device" aria-label="Notes" style="width:100%;font:inherit;color:inherit;background:var(--card)"></textarea>
+<h2>Today</h2><p id="stats"></p>
+<h2>Tasks</h2>
+<input id="new" placeholder="Add a task and press Enter" aria-label="New task">
+<ul id="list"></ul>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const day=new Date().toDateString();
+let s={tasks:[],goal:'',day,min:0,done:0};
+try{Object.assign(s,JSON.parse(localStorage.getItem('room'))||{})}catch(e){}
+if(s.day!==day){s.day=day;s.min=0;s.done=0}
+const save=()=>{try{localStorage.setItem('room',JSON.stringify(s))}catch(e){}};
+let len=25,rest=false,left=1500,end=0,tick;
+function draw(){
+ const t=Math.ceil(left),v=String(t/60|0).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+ $('time').textContent=v;
+ $('wood').style.width=`calc((100% - 60px) * ${left/(len*60)})`;
+ $('stats').textContent=`${s.min} minutes studied, ${s.done} sessions finished.`;
+ document.title=end?v+' | Focus Study Room':'Focus Study Room';
+}
+function stop(){clearInterval(tick);end=0;$('go').textContent='Start'}
+function run(){
+ left=Math.max(0,(end-Date.now())/1000);
+ if(!left){stop();if(!rest){s.min+=len;s.done++;save()}$('msg').textContent=rest?'Break over. Back to your desk.':'Session done. Take a short break.';left=len*60}
+ draw();
+}
+$('go').onclick=()=>{
+ if(end){left=Math.max(0,(end-Date.now())/1000);stop();$('msg').textContent='Paused.'}
+ else{end=Date.now()+left*1000;tick=setInterval(run,500);$('go').textContent='Pause';$('msg').textContent=rest?'Stretch and drink water.':'Phone away. One goal only.'}
+ draw();
+};
+function reset(){stop();left=len*60;$('msg').textContent='Ready when you are.';draw()}
+$('reset').onclick=reset;
+$('modes').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ for(const x of $('modes').children)x.setAttribute('aria-pressed',x===b);
+ len=+b.dataset.m;rest='break'in b.dataset;reset();
+};
+$('deep').onclick=e=>e.target.setAttribute('aria-pressed',document.body.classList.toggle('deep'));
+let ac;
+$('noise').onclick=e=>{
+ const b=e.target;
+ if(ac){ac.close();ac=null}else{
+  ac=new(window.AudioContext||window.webkitAudioContext)();
+  const buf=ac.createBuffer(1,ac.sampleRate*4,ac.sampleRate),d=buf.getChannelData(0);
+  let l=0;for(let i=0;i<d.length;i++){l=(l+.02*(Math.random()*2-1))/1.02;d[i]=l*2.5}
+  const src=ac.createBufferSource();src.buffer=buf;src.loop=true;src.connect(ac.destination);src.start();
+ }
+ b.setAttribute('aria-pressed',!!ac);
+};
+$('goal').value=s.goal;
+$('goal').oninput=e=>{s.goal=e.target.value;save()};
+function tasks(){
+ $('list').textContent='';
+ s.tasks.forEach((t,i)=>{
+  const li=document.createElement('li'),c=document.createElement('input'),n=document.createElement('span'),x=document.createElement('button');
+  c.type='checkbox';c.checked=t.done;c.setAttribute('aria-label','Done: '+t.text);c.onchange=()=>{t.done=c.checked;save()};
+  n.textContent=t.text;x.textContent='Remove';x.onclick=()=>{s.tasks.splice(i,1);save();tasks()};
+  li.append(c,n,x);$('list').append(li);
+ });
+}
+$('new').onkeydown=e=>{const v=e.target.value.trim();if(e.key==='Enter'&&v){s.tasks.push({text:v,done:false});e.target.value='';save();tasks()}};
+tasks();draw();
+$('calc').oninput=e=>{const v=e.target.value;let r='';if(/^[\d+\-*\/(). ]+$/.test(v))try{r=Function('return ('+v+')')()}catch(x){}$('calcout').textContent=r===''?'':'= '+r};
+$('got').oninput=$('max').oninput=()=>{const a=+$('got').value,b=+$('max').value;$('pct').textContent=b>0?(a/b*100).toFixed(2)+'%':''};
+function exam(){if(!s.exam)return;const n=Math.ceil((new Date(s.exam+'T00:00')-Date.now())/864e5);$('days').textContent=n>0?n+' days to go':'Exam day is here or has passed.'}
+$('exam').value=s.exam||'';$('exam').onchange=e=>{s.exam=e.target.value;save();exam()};exam();
+$('notes').value=s.notes||'';$('notes').oninput=e=>{s.notes=e.target.value;save()};
+</script>
+<script type="module" src="room.js"></script>
+</body>
+</html>
